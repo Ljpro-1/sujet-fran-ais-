@@ -1,7 +1,6 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { auth, db } from "./firebase-config.js";
 
 import {
-  getAuth,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   updateProfile,
@@ -10,7 +9,6 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 
 import {
-  getFirestore,
   doc,
   setDoc,
   getDoc,
@@ -18,29 +16,12 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-/* CONFIGURATION FIREBASE */
-
-const firebaseConfig = {
-  apiKey: "AIzaSyBTQYOPUj7VdtmnqPa2UB2DJzA2f4_b7V8",
-  authDomain: "fianarana-67123.firebaseapp.com",
-  databaseURL: "https://fianarana-67123-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "fianarana-67123",
-  storageBucket: "fianarana-67123.firebasestorage.app",
-  messagingSenderId: "279004932185",
-  appId: "1:279004932185:web:14bbae273b1e3eeaeb6948",
-  measurementId: "G-9BVJ2SRG60"
-};
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-
 const PRICE = 2000;
 const PAYMENT_NUMBER = "0330608880";
 
 const $ = (id) => document.getElementById(id);
 
-$("year").textContent = new Date().getFullYear();
+if ($("year")) $("year").textContent = new Date().getFullYear();
 
 let currentUser = null;
 let currentProfile = {};
@@ -48,9 +29,10 @@ let currentRequest = null;
 let stopProfileListener = null;
 let stopRequestListener = null;
 
-/* MESSAGES */
+/* ---------- MESSAGES ---------- */
 
 function message(element, text, type = "") {
+  if (!element) return;
   element.textContent = text;
   element.className = "message";
   if (type) element.classList.add(type);
@@ -65,11 +47,10 @@ function friendlyError(error) {
     "auth/too-many-requests": "Trop de tentatives. Réessaie plus tard.",
     "auth/network-request-failed": "Vérifie ta connexion Internet."
   };
-
   return errors[error.code] || "Une erreur est survenue. Réessaie.";
 }
 
-/* INSCRIPTION / CONNEXION */
+/* ---------- INSCRIPTION / CONNEXION ---------- */
 
 $("showRegister").addEventListener("click", () => {
   $("registerForm").classList.remove("hidden");
@@ -104,10 +85,7 @@ $("registerForm").addEventListener("submit", async (event) => {
   button.textContent = "Création en cours...";
 
   try {
-    const credential = await createUserWithEmailAndPassword(
-      auth, email, password
-    );
-
+    const credential = await createUserWithEmailAndPassword(auth, email, password);
     await updateProfile(credential.user, { displayName: name });
 
     await setDoc(doc(db, "users", credential.user.uid), {
@@ -117,11 +95,7 @@ $("registerForm").addEventListener("submit", async (event) => {
       createdAt: serverTimestamp()
     });
 
-    message(
-      $("accountMessage"),
-      "Compte créé avec succès.",
-      "success"
-    );
+    message($("accountMessage"), "Compte créé avec succès.", "success");
     $("registerForm").reset();
   } catch (error) {
     message($("accountMessage"), friendlyError(error), "error");
@@ -153,36 +127,7 @@ $("loginForm").addEventListener("submit", async (event) => {
   }
 });
 
-/* AFFICHAGE DU STATUT */
-
-function updatePremiumStatus() {
-  const statusElement = $("premiumStatus");
-  const details = $("requestDetails");
-
-  if (currentProfile.accessPro === true ||
-      currentRequest?.status === "approved") {
-    statusElement.textContent = "Premium activé";
-    details.textContent = "Tu peux accéder aux cinq sujets Premium.";
-    $("paymentInstructions").classList.add("hidden");
-    return;
-  }
-
-  if (currentRequest?.status === "pending") {
-    statusElement.textContent = "En attente de confirmation";
-    details.textContent =
-      "Ta demande a été envoyée. Attends la vérification du paiement.";
-  } else if (currentRequest?.status === "rejected") {
-    statusElement.textContent = "Paiement refusé";
-    details.textContent =
-      "La demande a été refusée. Vérifie le paiement puis soumets une nouvelle demande.";
-  } else {
-    statusElement.textContent = "Non activé";
-    details.textContent =
-      "Effectue le paiement puis confirme-le sur cette page.";
-  }
-
-  updateSubjectLinks();
-}
+/* ---------- STATUT PREMIUM ---------- */
 
 function hasPremium() {
   return currentProfile.accessPro === true ||
@@ -191,12 +136,35 @@ function hasPremium() {
 
 function updateSubjectLinks() {
   document.querySelectorAll(".premium-link").forEach((link) => {
-    if (hasPremium()) {
-      link.textContent = "Accéder au sujet";
-    } else {
-      link.textContent = "🔒 Débloquer avec Premium";
-    }
+    link.textContent = hasPremium()
+      ? "Accéder au sujet"
+      : "🔒 Débloquer avec Premium";
   });
+}
+
+function updatePremiumStatus() {
+  updateSubjectLinks();
+
+  const statusElement = $("premiumStatus");
+  const details = $("requestDetails");
+
+  if (hasPremium()) {
+    statusElement.textContent = "Premium activé";
+    details.textContent = "Tu peux accéder aux cinq sujets Premium.";
+    $("paymentInstructions").classList.add("hidden");
+    return;
+  }
+
+  if (currentRequest?.status === "pending") {
+    statusElement.textContent = "En attente de confirmation";
+    details.textContent = "Ta demande a été envoyée. Attends la vérification du paiement.";
+  } else if (currentRequest?.status === "rejected") {
+    statusElement.textContent = "Paiement refusé";
+    details.textContent = "La demande a été refusée. Vérifie le paiement puis soumets une nouvelle demande.";
+  } else {
+    statusElement.textContent = "Non activé";
+    details.textContent = "Effectue le paiement puis confirme-le sur cette page.";
+  }
 }
 
 document.querySelectorAll(".premium-link").forEach((link) => {
@@ -206,11 +174,7 @@ document.querySelectorAll(".premium-link").forEach((link) => {
 
       if (!currentUser) {
         $("accountPanel").scrollIntoView({ behavior: "smooth" });
-        message(
-          $("accountMessage"),
-          "Crée un compte ou connecte-toi d'abord.",
-          "error"
-        );
+        message($("accountMessage"), "Crée un compte ou connecte-toi d'abord.", "error");
       } else {
         $("premiumPanel").scrollIntoView({ behavior: "smooth" });
         $("paymentInstructions").classList.remove("hidden");
@@ -219,31 +183,22 @@ document.querySelectorAll(".premium-link").forEach((link) => {
   });
 });
 
-/* BOUTON PAYER POUR PRO */
+/* ---------- BOUTON PAYER ---------- */
 
 $("payProBtn").addEventListener("click", () => {
   if (!currentUser) {
     $("accountPanel").scrollIntoView({ behavior: "smooth" });
-    message(
-      $("accountMessage"),
-      "Connecte-toi ou crée un compte pour demander Premium.",
-      "error"
-    );
+    message($("accountMessage"), "Connecte-toi ou crée un compte pour demander Premium.", "error");
     return;
   }
 
   if (hasPremium()) {
-    message(
-      $("paymentMessage"),
-      "Ton accès Premium est déjà activé.",
-      "success"
-    );
+    message($("paymentMessage"), "Ton accès Premium est déjà activé.", "success");
     return;
   }
 
   $("paymentName").textContent =
     currentUser.displayName || currentProfile.name || "Nom indisponible";
-
   $("paymentEmail").textContent = currentUser.email || "";
 
   $("paymentInstructions").classList.remove("hidden");
@@ -254,30 +209,19 @@ $("payProBtn").addEventListener("click", () => {
     ""
   );
 
-  $("paymentInstructions").scrollIntoView({
-    behavior: "smooth",
-    block: "center"
-  });
+  $("paymentInstructions").scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
-/* CONFIRMER LE PAIEMENT */
+/* ---------- CONFIRMER LE PAIEMENT ---------- */
 
 $("confirmPaymentBtn").addEventListener("click", async () => {
   if (!currentUser) {
-    message(
-      $("paymentMessage"),
-      "Connecte-toi pour envoyer ta demande.",
-      "error"
-    );
+    message($("paymentMessage"), "Connecte-toi pour envoyer ta demande.", "error");
     return;
   }
 
   if (hasPremium()) {
-    message(
-      $("paymentMessage"),
-      "Ton accès Premium est déjà actif.",
-      "success"
-    );
+    message($("paymentMessage"), "Ton accès Premium est déjà actif.", "success");
     return;
   }
 
@@ -290,22 +234,14 @@ $("confirmPaymentBtn").addEventListener("click", async () => {
     const existing = await getDoc(requestRef);
 
     if (existing.exists() && existing.data().status === "pending") {
-      message(
-        $("paymentMessage"),
-        "Ta demande est déjà en attente de confirmation.",
-        ""
-      );
+      message($("paymentMessage"), "Ta demande est déjà en attente de confirmation.", "");
       return;
     }
 
     if (existing.exists() && existing.data().status === "approved") {
       currentRequest = existing.data();
       updatePremiumStatus();
-      message(
-        $("paymentMessage"),
-        "Ton paiement a déjà été validé.",
-        "success"
-      );
+      message($("paymentMessage"), "Ton paiement a déjà été validé.", "success");
       return;
     }
 
@@ -330,18 +266,14 @@ $("confirmPaymentBtn").addEventListener("click", async () => {
     );
   } catch (error) {
     console.error(error);
-    message(
-      $("paymentMessage"),
-      "Impossible d'envoyer la demande. Vérifie les règles Firestore.",
-      "error"
-    );
+    message($("paymentMessage"), "Impossible d'envoyer la demande. Vérifie les règles Firestore.", "error");
   } finally {
     button.disabled = false;
     button.textContent = "Confirmer le paiement";
   }
 });
 
-/* SESSION ET ÉCOUTE FIRESTORE */
+/* ---------- SESSION ---------- */
 
 onAuthStateChanged(auth, (user) => {
   currentUser = user;
@@ -357,7 +289,6 @@ onAuthStateChanged(auth, (user) => {
     $("accountPanel").classList.remove("hidden");
     $("memberPanel").classList.add("hidden");
     $("logoutBtn").classList.add("hidden");
-
     updateSubjectLinks();
     return;
   }
@@ -373,7 +304,6 @@ onAuthStateChanged(auth, (user) => {
   stopProfileListener = onSnapshot(profileRef, (snapshot) => {
     currentProfile = snapshot.exists() ? snapshot.data() : {};
     updatePremiumStatus();
-    updateSubjectLinks();
   }, (error) => {
     console.error("Erreur profil :", error);
   });
@@ -381,27 +311,18 @@ onAuthStateChanged(auth, (user) => {
   stopRequestListener = onSnapshot(requestRef, (snapshot) => {
     currentRequest = snapshot.exists() ? snapshot.data() : null;
     updatePremiumStatus();
-    updateSubjectLinks();
 
     if (currentRequest?.status === "approved") {
-      message(
-        $("paymentMessage"),
-        "Paiement validé ! Ton accès Premium est disponible.",
-        "success"
-      );
+      message($("paymentMessage"), "Paiement validé ! Ton accès Premium est disponible.", "success");
     } else if (currentRequest?.status === "rejected") {
-      message(
-        $("paymentMessage"),
-        "Paiement refusé. Vérifie les informations et contacte l'administrateur si nécessaire.",
-        "error"
-      );
+      message($("paymentMessage"), "Paiement refusé. Vérifie les informations et contacte l'administrateur si nécessaire.", "error");
     }
   }, (error) => {
     console.error("Erreur demande Premium :", error);
   });
 });
 
-/* DÉCONNEXION */
+/* ---------- DÉCONNEXION ---------- */
 
 $("logoutBtn").addEventListener("click", async () => {
   try {
